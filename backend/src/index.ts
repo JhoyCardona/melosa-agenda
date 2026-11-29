@@ -2,6 +2,7 @@ import express, { NextFunction, Request, Response } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import multer from 'multer';
+import { UploadFileTypeError } from './config/multer';
 import authRoutes from './routes/authRoutes';
 import orderRoutes from './routes/orderRoutes';
 import uploadRoutes from './routes/uploadRoutes';
@@ -52,14 +53,17 @@ app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
     return res.status(400).json({ error: message });
   }
 
-  // multer's fileFilter (config/multer.ts) rejects non-image uploads with a plain
-  // Error, not a MulterError — this route is the only realistic way a plain Error
-  // reaches here, since every controller already catches and responds on its own.
-  if (error instanceof Error) {
+  // multer's fileFilter (config/multer.ts) rejects non-image uploads with its own
+  // error class, whose message is safe and meant for the client.
+  if (error instanceof UploadFileTypeError) {
     return res.status(400).json({ error: error.message });
   }
 
-  next(error);
+  // Anything else is unexpected (e.g. a controller without try/catch hitting a
+  // database outage). Never echo its message: Prisma errors include the DB host
+  // and query details. The full error is already in the server log above.
+  if (res.headersSent) return next(error);
+  res.status(500).json({ error: 'Ocurrió un error en el servidor. Intenta de nuevo.' });
 });
 
 const PORT = process.env.PORT || 4000;
