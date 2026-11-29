@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { PrismaClient, ItemCategory, Prisma } from '@prisma/client';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { cached } from '../services/publicCache';
 
 const prisma = new PrismaClient();
 
@@ -332,7 +333,8 @@ export async function deleteProductVariant(req: AuthRequest, res: Response) {
 // design); cupcakes are still pending per CLAUDE.md.
 export async function listProductDesigns(req: Request, res: Response) {
   try {
-    const designs = await prisma.productDesign.findMany({
+    // Cached: see services/publicCache.ts.
+    const designs = await cached('product-designs', () => prisma.productDesign.findMany({
       // Legacy catalog only: catalog v2 designs have no variants and aren't
       // bookable from the public page yet; archived designs are retired.
       where: {
@@ -342,7 +344,7 @@ export async function listProductDesigns(req: Request, res: Response) {
       },
       include: { variants: { orderBy: VARIANT_ORDER }, images: { orderBy: { colorName: 'asc' } } },
       orderBy: { name: 'asc' },
-    });
+    }));
 
     res.json(designs);
   } catch (error) {

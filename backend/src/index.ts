@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import multer from 'multer';
 import { UploadFileTypeError } from './config/multer';
+import { invalidateOnWrite } from './services/publicCache';
 import authRoutes from './routes/authRoutes';
 import orderRoutes from './routes/orderRoutes';
 import uploadRoutes from './routes/uploadRoutes';
@@ -25,6 +26,7 @@ app.set('trust proxy', 1);
 
 app.use(cors());
 app.use(express.json());
+app.use(invalidateOnWrite);
 app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/upload', uploadRoutes);

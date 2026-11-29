@@ -11,6 +11,7 @@ import { getDeliveryPreview } from '../services/availability';
 import { isValidIsoDate } from '../utils/colombiaTime';
 import upload from '../config/multer';
 import { getPublicCakeCatalog, PRINT_IMAGE_PRICES, CATALOG_LINES, parseCatalogLine } from '../services/cakeCatalog';
+import { cached } from '../services/publicCache';
 
 const router = Router();
 
@@ -62,7 +63,9 @@ router.get('/cake-catalog', async (req, res) => {
   const lines = req.query.category === 'ALL' ? [...CATALOG_LINES] : [parseCatalogLine(req.query.category)];
   if (lines.includes(null)) return res.status(400).json({ error: 'category no válida' });
   try {
-    res.json(await getPublicCakeCatalog(lines.filter((l) => l !== null)));
+    const valid = lines.filter((l) => l !== null);
+    // Cached per line set (see services/publicCache.ts).
+    res.json(await cached(`cake-catalog:${[...valid].sort().join(',')}`, () => getPublicCakeCatalog(valid)));
   } catch (error) {
     console.error('Error cargando catálogo de tortas:', error);
     res.status(500).json({ error: 'No se pudo cargar el catálogo. Intenta de nuevo.' });
