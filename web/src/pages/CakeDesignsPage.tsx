@@ -217,6 +217,9 @@ export default function CakeDesignsPage({ category = 'CAKE' }: { category?: Cata
 
 // ─── 1. Design name + customization ───
 
+// Same cap as the backend (cakeDesignController MAX_DESCRIPTION_LENGTH).
+const MAX_DESCRIPTION_LENGTH = 500;
+
 function DesignForm({
   category,
   boxes,
@@ -239,6 +242,9 @@ function DesignForm({
   const [requiresCustomImage, setRequiresCustomImage] = useState(design?.requiresCustomImage ?? false);
   const [allowsCustomText, setAllowsCustomText] = useState(cupcakes ? false : design?.allowsCustomText ?? true);
   const [maxLength, setMaxLength] = useState(String(design?.customTextMaxLength ?? 20));
+  // Description: only minicakes (CAKE line) have it for now.
+  const withDescription = category === 'CAKE';
+  const [description, setDescription] = useState(design?.description ?? '');
   // Per-size cap on print images, as digit strings while typing ('' = 1).
   const [imageLimits, setImageLimits] = useState<Record<string, string>>(() =>
     Object.fromEntries(Object.entries(design?.imageLimits ?? {}).map(([id, n]) => [id, String(n)]))
@@ -249,7 +255,9 @@ function DesignForm({
 
   const valid = boxes
     ? name.trim() !== ''
-    : name.trim() !== '' && (!allowsCustomText || Number(maxLength) > 0);
+    : name.trim() !== '' &&
+      (!allowsCustomText || Number(maxLength) > 0) &&
+      description.length <= MAX_DESCRIPTION_LENGTH;
 
   async function save() {
     if (!valid) return;
@@ -270,6 +278,7 @@ function DesignForm({
       requiresCustomImage: allowsCustomImage && requiresCustomImage,
       allowsCustomText: cupcakes ? false : allowsCustomText,
       customTextMaxLength: Number(maxLength) || 20,
+      ...(withDescription && { description: description.trim() || null }),
       // Only the active sizes shown here; an inactive size keeps whatever it had.
       // Cupcakes store none: the server allows one image per cupcake in the box.
       imageLimits: cupcakes
@@ -329,6 +338,26 @@ function DesignForm({
           setSaved('');
         }}
       />
+
+      {withDescription && (
+        <>
+          <label className="admin-field-label">Descripción (opcional)</label>
+          <textarea
+            className="cs-description"
+            value={description}
+            rows={4}
+            maxLength={MAX_DESCRIPTION_LENGTH}
+            placeholder="Ej: Minicake con peces y burbujas, ideal para los amantes del mar."
+            onChange={(e) => {
+              setDescription(e.target.value);
+              setSaved('');
+            }}
+          />
+          <p className="edit-hint">
+            Aparece debajo del nombre en la página del diseño. {description.length}/{MAX_DESCRIPTION_LENGTH}
+          </p>
+        </>
+      )}
 
       {/* Three states on the same two DB flags: none (allowsCustomImage
           false), optional (allows, not required: the client must upload or
@@ -421,7 +450,7 @@ function DesignForm({
       {saved && <p className="cs-saved">{saved}</p>}
       <div className="cs-actions">
         <button type="button" className="secondary-button cs-primary" disabled={!valid || saving} onClick={save}>
-          {saving ? 'Guardando...' : design ? 'Guardar nombre y personalización' : 'Crear diseño'}
+          {saving ? 'Guardando...' : design ? 'Guardar cambios del diseño' : 'Crear diseño'}
         </button>
       </div>
     </div>

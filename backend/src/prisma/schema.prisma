@@ -172,6 +172,10 @@ model ProductDesign {
   // grouped by ProductVariant.optionLabel (the gatitos minicake: "Cantidad de
   // gatos"). Null for every ordinary design — no option picker is shown.
   optionTitle         String?
+  // Optional free text shown under the design's name on the public "Personaliza
+  // tu torta" page. Plain text; line breaks are kept. Only edited for cakes
+  // (minicakes) for now. Web-only: the mobile app never shows it.
+  description         String?
   // LEGACY (Nov 20–24 2026 box-as-design model of small alfajores, never live
   // on the public web): how many alfajores the box design held. Small alfajores
   // are now one design per flavor, and the quantity is a global AlfajorQuantity

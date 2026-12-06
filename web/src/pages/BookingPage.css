@@ -104,6 +104,14 @@
   margin: 0 0 var(--space-2);
 }
 
+/* Design description under the name: plain text, keeps the admin's line breaks. */
+.product-description {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  margin: 0 0 var(--space-3);
+}
+
 .product-price {
   font-size: var(--text-xl);
   font-weight: 700;

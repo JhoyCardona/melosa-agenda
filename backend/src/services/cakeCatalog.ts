@@ -194,6 +194,7 @@ export async function getPublicCakeCatalog(lines: CatalogLine[] = [ItemCategory.
         requiresCustomImage: d.requiresCustomImage,
         allowsCustomText: d.allowsCustomText,
         customTextMaxLength: d.customTextMaxLength,
+        description: d.description,
         // Legacy field (old alfajor box designs, never bookable now): always null.
         unitsPerBox: null,
         // { sizeId: max print images }. Cupcake boxes list every size (one

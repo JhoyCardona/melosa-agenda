@@ -250,6 +250,8 @@ export interface PublicCakeDesign {
   requiresCustomImage: boolean;
   allowsCustomText: boolean;
   customTextMaxLength: number;
+  // Plain text shown under the name on the product page (null = none).
+  description: string | null;
   // Legacy (old alfajor box designs); always null now.
   unitsPerBox: number | null;
   imageLimits: Record<string, number>;
@@ -383,6 +385,8 @@ export interface CakeDesignV2 {
   // timeline (null = the size's). Null on cakes.
   unitsPerBox: number | null;
   prepMinutes: number | null;
+  // Plain text shown under the name on the public product page (cakes only).
+  description: string | null;
   // { sizeId: max print images } — a size missing from the map allows 1.
   imageLimits: Record<string, number>;
   colors: DesignColorConfig[];
