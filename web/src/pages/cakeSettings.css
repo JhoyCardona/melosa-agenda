@@ -439,3 +439,9 @@ a.cs-menu-item:hover {
   flex-direction: column;
   gap: 2px;
 }
+
+/* Design description: grows vertically only, so the admin layout never widens. */
+.admin-page textarea.cs-description {
+  resize: vertical;
+  min-height: 90px;
+}

@@ -64,13 +64,37 @@ function isNotFound(error: unknown): boolean {
 type DesignFlags = Partial<
   Pick<
     Prisma.ProductDesignCreateInput,
-    'allowsCustomImage' | 'requiresCustomImage' | 'allowsCustomText' | 'customTextMaxLength' | 'unitsPerBox' | 'prepMinutes'
+    | 'allowsCustomImage'
+    | 'requiresCustomImage'
+    | 'allowsCustomText'
+    | 'customTextMaxLength'
+    | 'unitsPerBox'
+    | 'prepMinutes'
+    | 'description'
   >
 >;
 
 // Limits for the alfajor-box fields (see ProductDesign.unitsPerBox/prepMinutes).
 const MAX_UNITS_PER_BOX = 200;
 const MAX_DESIGN_PREP_MINUTES = 300;
+
+// Design description: "something medium" (usually a line or two, room for a
+// short paragraph).
+const MAX_DESCRIPTION_LENGTH = 500;
+
+// Normalizes the description: Windows line breaks → \n, trailing spaces per
+// line and runs of 3+ blank lines removed, outer whitespace trimmed. Empty
+// becomes null so "no description" has one representation.
+function cleanDescription(v: string): string | null {
+  const text = v
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return text.length > 0 ? text : null;
+}
 
 function parseFlags(body: Record<string, unknown>): { data: DesignFlags } | { error: string } {
   const data: DesignFlags = {};
@@ -100,6 +124,16 @@ function parseFlags(body: Record<string, unknown>): { data: DesignFlags } | { er
       return { error: `Los minutos en la agenda deben ser un entero entre 1 y ${MAX_DESIGN_PREP_MINUTES}` };
     }
     data.prepMinutes = n as number | null;
+  }
+  // null or '' clears it.
+  if (body.description !== undefined) {
+    const v = body.description;
+    if (v !== null && typeof v !== 'string') return { error: 'La descripción debe ser texto' };
+    const text = v === null ? null : cleanDescription(v);
+    if (text && text.length > MAX_DESCRIPTION_LENGTH) {
+      return { error: `La descripción no puede pasar de ${MAX_DESCRIPTION_LENGTH} caracteres` };
+    }
+    data.description = text;
   }
   return { data };
 }
@@ -171,6 +205,7 @@ export async function listCakeDesigns(req: AuthRequest, res: Response) {
         customTextMaxLength: d.customTextMaxLength,
         unitsPerBox: d.unitsPerBox,
         prepMinutes: d.prepMinutes,
+        description: d.description,
         // { sizeId: max print images } — a size missing from the map allows 1.
         imageLimits: Object.fromEntries(d.imageLimits.map((l) => [l.sizeId, l.maxImages])),
         colors: d.images.map(colorDto),

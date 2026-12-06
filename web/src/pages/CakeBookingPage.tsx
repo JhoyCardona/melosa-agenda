@@ -344,6 +344,7 @@ export default function CakeBookingPage() {
                   : 'Personaliza tu torta'}
             </p>
             <h1 className="product-name">{design.name}</h1>
+            {design.description && <p className="product-description">{design.description}</p>}
             {price !== null && <p className="product-price">{pesos(price)}</p>}
             {boxes && boxUnits > 0 && <p className="field-hint">Caja de {boxUnits} alfajores.</p>}
 
