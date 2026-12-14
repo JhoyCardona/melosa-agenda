@@ -53,8 +53,16 @@ export default function SearchByTicketScreen() {
     }
   }
 
+  // Melosa's internal notes. Updated in place (no re-search) so the card stays
+  // open; errors propagate so OrderCard keeps the typed text and alerts.
+  async function handleSaveNotes(notes: string) {
+    if (!order) return;
+    await api.patch(`/orders/${order.id}`, { notes });
+    setOrder((prev: any) => (prev && prev.id === order.id ? { ...prev, notes: notes || null } : prev));
+  }
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Buscar pedido por ticket</Text>
 
       <View style={styles.searchRow}>
@@ -91,7 +99,12 @@ export default function SearchByTicketScreen() {
       )}
 
       {order && !loading && (
-        <OrderCard order={order} onPaymentUpdate={handlePaymentUpdate} onApplyCredit={handleApplyCredit} />
+        <OrderCard
+          order={order}
+          onPaymentUpdate={handlePaymentUpdate}
+          onApplyCredit={handleApplyCredit}
+          onSaveNotes={handleSaveNotes}
+        />
       )}
     </ScrollView>
   );

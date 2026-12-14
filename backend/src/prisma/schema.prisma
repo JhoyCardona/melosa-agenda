@@ -149,7 +149,7 @@ model OrderItem {
 }
 
 model ProductDesign {
-  id                  String       @id @default(uuid())
+  id                  String           @id @default(uuid())
   name                String
   category            ItemCategory
   shape               String?
@@ -157,17 +157,21 @@ model ProductDesign {
   // picked. For a design with color variants (see `images`), this is just the
   // first color uploaded; the picker swaps the displayed photo client-side.
   imageUrl            String?
-  allowsCustomImage   Boolean      @default(false)
+  allowsCustomImage   Boolean          @default(false)
   // True for a design where the client MUST upload their own print-ready image
   // (Melosa doesn't edit/design the print herself) — the $29.000 catalog's
   // "solo_imagen" and "texto_e_imagen" folders. Meaningless unless
   // allowsCustomImage is also true.
-  requiresCustomImage Boolean      @default(false)
-  allowsCustomText    Boolean      @default(true)
+  requiresCustomImage Boolean          @default(false)
+  // Which print materials the client may pick for this design's image:
+  // both (default), only EDIBLE or only NON_EDIBLE — some designs can't take
+  // an edible sheet. Never empty. Meaningless unless allowsCustomImage is true.
+  printImageTypes     PrintImageType[] @default([NON_EDIBLE, EDIBLE])
+  allowsCustomText    Boolean          @default(true)
   // Per-design cap on the custom phrase/number length. Defaults to 20 (the
   // $28.000 catalog's cap); the $29.000 "texto_e_imagen" designs use 10 so the
   // phrase fits on the smaller minicake print.
-  customTextMaxLength Int          @default(20)
+  customTextMaxLength Int              @default(20)
   // Question shown above the option picker for a design whose variants are
   // grouped by ProductVariant.optionLabel (the gatitos minicake: "Cantidad de
   // gatos"). Null for every ordinary design — no option picker is shown.
@@ -189,8 +193,8 @@ model ProductDesign {
   // (OrderItem.productDesign is onDelete: Restrict). Also how the pre-v2
   // catalog gets retired without touching order history.
   archivedAt          DateTime?
-  createdAt           DateTime     @default(now())
-  updatedAt           DateTime     @updatedAt
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
   variants    ProductVariant[]
   orderItems  OrderItem[]
@@ -237,14 +241,14 @@ model CakeSize {
   prepMinutes         Int
   // An order made of exactly one cake of this size must be paid 100% up front
   // (the MiniCake rule); any other order asks for 50%.
-  requiresFullPayment Boolean  @default(false)
-  active              Boolean  @default(false)
-  createdAt           DateTime @default(now())
+  requiresFullPayment Boolean      @default(false)
+  active              Boolean      @default(false)
+  createdAt           DateTime     @default(now())
 
-  surcharges  FlavorSurcharge[]
-  colorPrices ColorSizePrice[]
+  surcharges       FlavorSurcharge[]
+  colorPrices      ColorSizePrice[]
   alfajorBoxPrices AlfajorBoxPrice[]
-  imageLimits DesignImageLimit[]
+  imageLimits      DesignImageLimit[]
 
   @@unique([category, label])
   @@unique([category, portions])
@@ -255,8 +259,8 @@ model CakeFlavor {
   category  ItemCategory @default(CAKE)
   name      String // "Vainilla Fiesta"
   kind      FlavorKind
-  active    Boolean    @default(false)
-  createdAt DateTime   @default(now())
+  active    Boolean      @default(false)
+  createdAt DateTime     @default(now())
 
   surcharges FlavorSurcharge[]
   colors     ProductDesignImage[] @relation("ColorFlavors")
@@ -281,8 +285,8 @@ model CakeShape {
   id        String       @id @default(uuid())
   category  ItemCategory @default(CAKE)
   name      String // "Redonda", "Corazón"
-  active    Boolean  @default(false)
-  createdAt DateTime @default(now())
+  active    Boolean      @default(false)
+  createdAt DateTime     @default(now())
 
   colors ProductDesignImage[] @relation("ColorShapes")
 

@@ -1,5 +1,5 @@
 import { Response } from 'express';
-import { PrismaClient, ItemCategory, Prisma } from '@prisma/client';
+import { PrismaClient, ItemCategory, Prisma, PrintImageType } from '@prisma/client';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { V2_DESIGN_WHERE, parseCatalogLine } from '../services/cakeCatalog';
 
@@ -66,6 +66,7 @@ type DesignFlags = Partial<
     Prisma.ProductDesignCreateInput,
     | 'allowsCustomImage'
     | 'requiresCustomImage'
+    | 'printImageTypes'
     | 'allowsCustomText'
     | 'customTextMaxLength'
     | 'unitsPerBox'
@@ -135,6 +136,16 @@ function parseFlags(body: Record<string, unknown>): { data: DesignFlags } | { er
     }
     data.description = text;
   }
+  // Print materials the client may pick: one or both of NON_EDIBLE / EDIBLE.
+  if (body.printImageTypes !== undefined) {
+    const v = body.printImageTypes;
+    const valid: string[] = Object.values(PrintImageType);
+    if (!Array.isArray(v) || v.length === 0 || !v.every((t) => typeof t === 'string' && valid.includes(t))) {
+      return { error: 'El tipo de imagen debe ser comestible, no comestible o ambas' };
+    }
+    // Stored in a fixed order (no duplicates) so "ambas" has one representation.
+    data.printImageTypes = Object.values(PrintImageType).filter((t) => v.includes(t));
+  }
   return { data };
 }
 
@@ -201,6 +212,7 @@ export async function listCakeDesigns(req: AuthRequest, res: Response) {
         imageUrl: d.imageUrl,
         allowsCustomImage: d.allowsCustomImage,
         requiresCustomImage: d.requiresCustomImage,
+        printImageTypes: d.printImageTypes,
         allowsCustomText: d.allowsCustomText,
         customTextMaxLength: d.customTextMaxLength,
         unitsPerBox: d.unitsPerBox,

@@ -26,6 +26,14 @@ export const PRINT_TYPE_LABELS: Record<PrintImageType, string> = {
 export const PRINT_TYPE_HINT =
   'No comestible: impresa en papel, se retira antes de comer. Comestible: impresa en papel de azúcar, se puede comer.';
 
+const ALL_PRINT_TYPES: PrintImageType[] = ['NON_EDIBLE', 'EDIBLE'];
+
+// The print materials a design offers, in display order (both when unset).
+export function allowedPrintTypes(design: { printImageTypes?: PrintImageType[] }): PrintImageType[] {
+  const allowed = ALL_PRINT_TYPES.filter((t) => design.printImageTypes?.includes(t));
+  return allowed.length > 0 ? allowed : ALL_PRINT_TYPES;
+}
+
 export function pesos(n: number): string {
   return `$${n.toLocaleString('es-CO')}`;
 }

@@ -12,6 +12,7 @@ import type {
   PublicCakeSize,
 } from './types';
 import { isCakeItem } from './types';
+import { allowedPrintTypes } from './bookingShared';
 
 // Re-checks saved cart lines against the live catalog, so a line whose
 // design, option or price changed since it was added is dropped with a warning
@@ -82,6 +83,8 @@ export function cakeItemStillValid(catalog: PublicCakeCatalog, item: CakeCartIte
   // Cupcakes have no shape (their colors list none).
   if (design.category !== 'CUPCAKE' && !color.shapes.some((s) => s.id === item.shapeId)) return false;
   const printType = item.customImageUrls?.length ? item.printImageType ?? 'NON_EDIBLE' : undefined;
+  // gretica may have since limited the design to one print material.
+  if (printType && !allowedPrintTypes(design).includes(printType)) return false;
   return cakeLinePrice(catalog, design.category, size, item.bizcochoId, item.rellenoId, printType) === item.price;
 }
 

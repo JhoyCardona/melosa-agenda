@@ -445,3 +445,8 @@ a.cs-menu-item:hover {
   resize: vertical;
   min-height: 90px;
 }
+
+/* A block that only applies once another choice unlocks it. */
+.cs-disabled {
+  opacity: 0.5;
+}

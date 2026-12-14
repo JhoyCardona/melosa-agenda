@@ -165,6 +165,12 @@ export default function DayDetailScreen() {
     }
   }
 
+  // Melosa's internal notes, updated in place so the open card doesn't collapse.
+  async function handleSaveNotes(orderId: string, notes: string) {
+    await api.patch(`/orders/${orderId}`, { notes });
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, notes: notes || null } : o)));
+  }
+
   // Pays this order with the client's saldo a favor (as much as it covers).
   async function handleApplyCredit(orderId: string) {
     try {
@@ -212,6 +218,7 @@ export default function DayDetailScreen() {
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={() => loadData('refresh')} tintColor="#C82333" />
       }
@@ -285,6 +292,7 @@ export default function DayDetailScreen() {
                   order={order as any}
                   onPaymentUpdate={(status, depositAmount) => handlePaymentUpdate(order.id, status, depositAmount)}
                   onApplyCredit={() => handleApplyCredit(order.id)}
+                  onSaveNotes={(notes) => handleSaveNotes(order.id, notes)}
                   actions={[
                     { label: 'Completar', onPress: () => handleMarkCompleted(order.id) },
                     {

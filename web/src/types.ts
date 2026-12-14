@@ -248,6 +248,9 @@ export interface PublicCakeDesign {
   category: CatalogCategory;
   allowsCustomImage: boolean;
   requiresCustomImage: boolean;
+  // Print materials the client may pick (one or both). Older servers may not
+  // send it: treat a missing list as both.
+  printImageTypes?: PrintImageType[];
   allowsCustomText: boolean;
   customTextMaxLength: number;
   // Plain text shown under the name on the product page (null = none).
@@ -379,6 +382,7 @@ export interface CakeDesignV2 {
   imageUrl: string | null;
   allowsCustomImage: boolean;
   requiresCustomImage: boolean;
+  printImageTypes: PrintImageType[];
   allowsCustomText: boolean;
   customTextMaxLength: number;
   // Small-alfajor boxes: alfajores per box, and the box's own minutes on the

@@ -154,7 +154,14 @@ interface OrderCardProps {
   onCancelWithAmount?: (depositAmount: number) => void | Promise<void>;
   // Uses the client's saldo a favor to pay this order (as much as it covers).
   onApplyCredit?: () => void | Promise<void>;
+  // Saves Melosa's internal notes (changes the client asked for by WhatsApp).
+  // When given, the notes become editable; the client never sees them. Should
+  // throw on failure so the typed text isn't lost.
+  onSaveNotes?: (notes: string) => Promise<void>;
 }
+
+// Same cap as the backend (MAX_NOTES_LENGTH).
+const MAX_NOTES_LENGTH = 500;
 
 function formatDeliveryDateTime(isoString: string): string {
   const date = new Date(isoString);
@@ -189,11 +196,25 @@ function minutesToLabel(minutesFromMidnight: number): string {
   return `${hour}:${String(minute).padStart(2, '0')} ${meridiem}`;
 }
 
-export default function OrderCard({ order, actions = [], onPaymentUpdate, onCancelWithAmount, onApplyCredit }: OrderCardProps) {
+export default function OrderCard({
+  order,
+  actions = [],
+  onPaymentUpdate,
+  onCancelWithAmount,
+  onApplyCredit,
+  onSaveNotes,
+}: OrderCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [viewingImage, setViewingImage] = useState<string | null>(null);
   const [depositInput, setDepositInput] = useState('');
   const [busy, setBusy] = useState(false);
+  // Notes being typed; re-synced whenever the saved notes change.
+  const [notesDraft, setNotesDraft] = useState(order.notes ?? '');
+  const [notesSavedFlash, setNotesSavedFlash] = useState(false);
+  useEffect(() => {
+    setNotesDraft(order.notes ?? '');
+  }, [order.notes]);
+  const notesDirty = notesDraft.trim() !== (order.notes ?? '').trim();
   const firstItem = order.items[0];
 
   // A payment/cancel/delete round-trips to the API and then the parent reloads
@@ -225,6 +246,17 @@ export default function OrderCard({ order, actions = [], onPaymentUpdate, onCanc
     runAction(async () => {
       await onPaymentUpdate!('DEPOSIT_PAID', amount);
       if (mountedRef.current) setDepositInput('');
+    });
+  }
+
+  function handleSaveNotes() {
+    runAction(async () => {
+      try {
+        await onSaveNotes!(notesDraft.trim());
+        if (mountedRef.current) setNotesSavedFlash(true);
+      } catch (error: any) {
+        Alert.alert('Error', error?.response?.data?.error ?? 'No se pudieron guardar las notas. Revisa tu internet.');
+      }
     });
   }
 
@@ -304,7 +336,40 @@ export default function OrderCard({ order, actions = [], onPaymentUpdate, onCanc
               <Text style={styles.detailLine}>Dirección: {order.deliveryAddress}</Text>
             ) : null}
             <Text style={styles.detailLine}>Anticipo pagado: ${Number(order.depositPaid).toLocaleString()}</Text>
-            {order.notes ? <Text style={styles.detailLine}>Notas: {order.notes}</Text> : null}
+            {!onSaveNotes && order.notes ? <Text style={styles.detailLine}>Notas: {order.notes}</Text> : null}
+
+            {onSaveNotes && (
+              <View style={styles.notesBox}>
+                <Text style={styles.blockLabel}>Notas internas (el cliente no las ve)</Text>
+                <TextInput
+                  style={styles.notesInput}
+                  placeholder="Ej: pidió cambiar el texto a 'Feliz cumple Sofi'"
+                  placeholderTextColor="rgba(62,39,35,0.4)"
+                  multiline
+                  maxLength={MAX_NOTES_LENGTH}
+                  value={notesDraft}
+                  onChangeText={(t) => {
+                    setNotesDraft(t);
+                    setNotesSavedFlash(false);
+                  }}
+                  editable={!busy}
+                />
+                <View style={styles.notesFooter}>
+                  <Text style={styles.notesCounter}>
+                    {notesSavedFlash && !notesDirty ? 'Notas guardadas ✓' : `${notesDraft.length}/${MAX_NOTES_LENGTH}`}
+                  </Text>
+                  {notesDirty && (
+                    <TouchableOpacity
+                      style={[styles.notesSaveButton, busy && styles.buttonDisabled]}
+                      onPress={handleSaveNotes}
+                      disabled={busy}
+                    >
+                      <Text style={styles.fullPaidText}>Guardar notas</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+            )}
 
             {creditBalance > 0 && (
               <View style={styles.creditBox}>
@@ -562,6 +627,21 @@ const styles = StyleSheet.create({
   creditBox: { backgroundColor: '#E8F5E9', borderRadius: 6, padding: 10, marginTop: 8 },
   creditText: { fontSize: 13, fontWeight: '700', color: '#2E7D32' },
   creditButton: { backgroundColor: '#2E7D32', borderRadius: 6, paddingVertical: 10, alignItems: 'center', marginTop: 8 },
+  notesBox: { marginTop: 6 },
+  notesInput: {
+    borderWidth: 1,
+    borderColor: '#F4DCD6',
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    backgroundColor: '#F5EBE0',
+    color: '#3E2723',
+    minHeight: 70,
+    textAlignVertical: 'top',
+  },
+  notesFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },
+  notesCounter: { fontSize: 11, color: '#999' },
+  notesSaveButton: { backgroundColor: '#C82333', borderRadius: 6, paddingVertical: 8, paddingHorizontal: 14 },
   changeCard: { borderLeftWidth: 3, borderLeftColor: '#C82333', paddingLeft: 8, marginBottom: 8 },
   changeTitle: { fontSize: 13, fontWeight: '700', color: '#3E2723', marginBottom: 2 },
   changeLine: { fontSize: 12, color: '#3E2723', marginBottom: 2 },

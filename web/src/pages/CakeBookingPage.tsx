@@ -15,6 +15,7 @@ import {
   MAX_ITEMS,
   PRINT_TYPE_LABELS,
   PRINT_TYPE_HINT,
+  allowedPrintTypes,
   alfajorCount,
   manageHref,
   newKey,
@@ -170,8 +171,13 @@ export default function CakeBookingPage() {
   // "No quiero imágenes" (e.g. they bring their own printed toppers).
   const imageOptional = !!design?.allowsCustomImage && !design.requiresCustomImage;
   const skipImages = imageOptional && noImages;
+  // Print materials this design offers; a pick it doesn't offer (the default
+  // non-edible on an edible-only design) falls back to the first one offered.
+  const printTypes = design ? allowedPrintTypes(design) : [];
+  const effectivePrintType = printTypes.includes(printType) ? printType : printTypes[0];
   // The surcharge only applies once there's at least one image.
-  const linePrintType = design?.allowsCustomImage && !skipImages && images.length > 0 ? printType : undefined;
+  const linePrintType =
+    design?.allowsCustomImage && !skipImages && images.length > 0 ? effectivePrintType : undefined;
 
   const price =
     catalog && design && size && bizcocho && relleno
@@ -469,7 +475,7 @@ export default function CakeBookingPage() {
                   {cupcakes
                     ? `Puedes subir una imagen por cupcake (hasta ${maxImages}), o solo una y la repetimos en todos. Súbelas aquí, no las envíes por WhatsApp. Desde +`
                     : 'Esta torta lleva imagen impresa: súbela aquí, no la envíes por WhatsApp. Desde +'}
-                  {pesos(printPrices.NON_EDIBLE)} por {noun}
+                  {pesos(Math.min(...printTypes.map((t) => printPrices[t])))} por {noun}
                   {maxImages > 1 ? ', sin importar cuántas imágenes subas' : ''}.
                 </p>
                 {imageOptional && (
@@ -519,19 +525,32 @@ export default function CakeBookingPage() {
                     {images.length > 0 && (
                       <>
                         <label className="field-label">Tipo de imagen</label>
-                        <div className="pills">
-                          {(['NON_EDIBLE', 'EDIBLE'] as const).map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              className={`pill ${t === printType ? 'pill-active' : ''}`}
-                              onClick={() => setPrintType(t)}
-                            >
-                              {PRINT_TYPE_LABELS[t]} (+{pesos(printPrices[t])})
-                            </button>
-                          ))}
-                        </div>
-                        <p className="field-hint">{PRINT_TYPE_HINT}</p>
+                        {printTypes.length > 1 ? (
+                          <>
+                            <div className="pills">
+                              {printTypes.map((t) => (
+                                <button
+                                  key={t}
+                                  type="button"
+                                  className={`pill ${t === effectivePrintType ? 'pill-active' : ''}`}
+                                  onClick={() => setPrintType(t)}
+                                >
+                                  {PRINT_TYPE_LABELS[t]} (+{pesos(printPrices[t])})
+                                </button>
+                              ))}
+                            </div>
+                            <p className="field-hint">{PRINT_TYPE_HINT}</p>
+                          </>
+                        ) : (
+                          // Only one material for this design: nothing to pick, just say which.
+                          <p className="field-hint">
+                            Este diseño solo lleva imagen{' '}
+                            {effectivePrintType === 'EDIBLE'
+                              ? 'comestible (impresa en papel de azúcar, se puede comer)'
+                              : 'no comestible (impresa en papel, se retira antes de comer)'}
+                            : +{pesos(printPrices[effectivePrintType])}.
+                          </p>
+                        )}
                   </>
                 )}
                   </>

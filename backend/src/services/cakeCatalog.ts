@@ -192,6 +192,7 @@ export async function getPublicCakeCatalog(lines: CatalogLine[] = [ItemCategory.
         category: d.category,
         allowsCustomImage: d.allowsCustomImage,
         requiresCustomImage: d.requiresCustomImage,
+        printImageTypes: d.printImageTypes,
         allowsCustomText: d.allowsCustomText,
         customTextMaxLength: d.customTextMaxLength,
         description: d.description,
@@ -374,13 +375,25 @@ export async function resolveCakeLines(lines: CakeLineInput[]): Promise<Resolved
       throw new CakeLineError(`El texto personalizado no puede pasar de ${design.customTextMaxLength} letras.`);
     }
 
-    // Non-edible unless the client explicitly picked edible.
-    const printImageType =
-      images.length === 0
-        ? null
-        : line.printImageType === PrintImageType.EDIBLE
-          ? PrintImageType.EDIBLE
+    // The client's pick (non-edible when none was sent, or the design's only
+    // option when it allows just one). A pick the design doesn't allow — a
+    // stale cart after gretica changed the design — is rejected rather than
+    // silently swapped, since the two materials cost different amounts.
+    const allowedTypes = design.printImageTypes.length > 0 ? design.printImageTypes : Object.values(PrintImageType);
+    const requestedType =
+      line.printImageType === PrintImageType.EDIBLE || line.printImageType === PrintImageType.NON_EDIBLE
+        ? line.printImageType
+        : allowedTypes.length === 1
+          ? allowedTypes[0]
           : PrintImageType.NON_EDIBLE;
+    if (images.length > 0 && !allowedTypes.includes(requestedType)) {
+      throw new CakeLineError(
+        requestedType === PrintImageType.EDIBLE
+          ? 'Este diseño ya no acepta imagen comestible. Revisa tu pedido.'
+          : 'Este diseño solo acepta imagen comestible. Revisa tu pedido.'
+      );
+    }
+    const printImageType = images.length === 0 ? null : requestedType;
 
     const price =
       Number(sizePrice.price) +

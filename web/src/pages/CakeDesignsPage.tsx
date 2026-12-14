@@ -5,7 +5,7 @@ import { useAdminAuth } from '../context/AdminAuth';
 import PasswordPrompt from '../components/PasswordPrompt';
 import MoneyInput from '../components/MoneyInput';
 import { errorText, onlyDigits } from '../adminUtils';
-import type { CakeDesignV2, CakeSettings, DesignColorConfig } from '../types';
+import type { CakeDesignV2, CakeSettings, DesignColorConfig, PrintImageType } from '../types';
 import { CATALOG_LINES, lineWords, type CatalogLine } from '../catalogLines';
 import './adminLegacy.css';
 import './cakeSettings.css';
@@ -25,6 +25,17 @@ import './cakeSettings.css';
 // flavor) and never personalized. Boxes live on AlfajorBoxesPage.
 
 type Words = ReturnType<typeof lineWords>;
+
+type PrintMode = 'both' | 'edible' | 'nonEdible';
+const PRINT_MODE_TYPES: Record<PrintMode, PrintImageType[]> = {
+  both: ['NON_EDIBLE', 'EDIBLE'],
+  edible: ['EDIBLE'],
+  nonEdible: ['NON_EDIBLE'],
+};
+function printModeOf(types: PrintImageType[] | undefined): PrintMode {
+  if (types?.length === 1) return types[0] === 'EDIBLE' ? 'edible' : 'nonEdible';
+  return 'both';
+}
 
 // Name of the single color row a small-alfajor flavor uses for its photo.
 // Never shown to clients (the order stores the box name instead).
@@ -240,6 +251,9 @@ function DesignForm({
   // checkboxes below are phrased as the opt-out ("NO permite…").
   const [allowsCustomImage, setAllowsCustomImage] = useState(design?.allowsCustomImage ?? true);
   const [requiresCustomImage, setRequiresCustomImage] = useState(design?.requiresCustomImage ?? false);
+  // Which print materials the client may pick: both, only edible or only
+  // non-edible (some designs can't take an edible sheet).
+  const [printMode, setPrintMode] = useState<PrintMode>(() => printModeOf(design?.printImageTypes));
   const [allowsCustomText, setAllowsCustomText] = useState(cupcakes ? false : design?.allowsCustomText ?? true);
   const [maxLength, setMaxLength] = useState(String(design?.customTextMaxLength ?? 20));
   // Description: only minicakes (CAKE line) have it for now.
@@ -276,6 +290,7 @@ function DesignForm({
       name: name.trim(),
       allowsCustomImage,
       requiresCustomImage: allowsCustomImage && requiresCustomImage,
+      printImageTypes: PRINT_MODE_TYPES[printMode],
       allowsCustomText: cupcakes ? false : allowsCustomText,
       customTextMaxLength: Number(maxLength) || 20,
       ...(withDescription && { description: description.trim() || null }),
@@ -389,6 +404,36 @@ function DesignForm({
           </label>
         );
       })}
+      {/* Only unlocked once the design takes an image at all. */}
+      <div className={`cs-indent ${allowsCustomImage ? '' : 'cs-disabled'}`}>
+        <label className="admin-field-label">Tipo de imagen que acepta</label>
+        {(
+          [
+            ['both', 'Ambas', 'El cliente elige comestible o no comestible.'],
+            ['edible', 'Solo comestible', 'Papel de azúcar.'],
+            ['nonEdible', 'Solo no comestible', 'Papel normal, se retira antes de comer.'],
+          ] as const
+        ).map(([mode, label, hint]) => (
+          <label key={mode} className="cs-check">
+            <input
+              type="radio"
+              name="print-mode"
+              disabled={!allowsCustomImage}
+              checked={printMode === mode}
+              onChange={() => {
+                setPrintMode(mode);
+                setSaved('');
+              }}
+            />
+            <span>
+              {label} <span className="edit-hint">— {hint}</span>
+            </span>
+          </label>
+        ))}
+        {!allowsCustomImage && (
+          <p className="edit-hint">Elige "Opcional" u "Obligatoria" arriba para poder cambiar esto.</p>
+        )}
+      </div>
       {allowsCustomImage && cupcakes && (
         <p className="edit-hint cs-indent">
           El cliente puede subir una imagen por cupcake (hasta la cantidad de la caja), o una sola que se repite en
