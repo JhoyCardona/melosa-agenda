@@ -16,6 +16,7 @@ import {
   updatePickupTime,
 } from '../controllers/orderController';
 import { setCustomOrderPrice } from '../controllers/customOrderController';
+import { getMonthSummary } from '../controllers/monthSummaryController';
 import { authMiddleware } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -27,6 +28,7 @@ router.get('/day-summary', authMiddleware, getDaySummary);
 router.get('/day-gallery', authMiddleware, getDayGallery);
 router.get('/day-gallery/zip', authMiddleware, downloadDayGalleryZip);
 router.get('/notifications', authMiddleware, getNotifications);
+router.get('/month-summary', authMiddleware, getMonthSummary);
 router.get('/ticket/:ticketNumber', authMiddleware, getOrderByTicket);
 router.get('/:orderId', authMiddleware, getOrderById);
 router.get('/', authMiddleware, listOrders);

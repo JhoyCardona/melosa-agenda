@@ -148,6 +148,18 @@ export default function CalendarScreen() {
           })}
         </View>
       )}
+
+      <TouchableOpacity
+        style={styles.summaryButton}
+        onPress={() =>
+          router.push({
+            pathname: '/(main)/calendar/month-summary',
+            params: { month: String(currentMonth + 1), year: String(currentYear) },
+          })
+        }
+      >
+        <Text style={styles.summaryButtonText}>📊 Resumen del mes</Text>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -178,5 +190,7 @@ const styles = StyleSheet.create({
   cellManualBlock: { backgroundColor: '#C82333', borderColor: '#C82333' },
   cellDay: { fontSize: 13, color: '#3E2723' },
   cellDayLight: { color: '#fff', fontWeight: '700' },
+  summaryButton: { backgroundColor: '#C82333', borderRadius: 8, paddingVertical: 14, alignItems: 'center', marginTop: 12 },
+  summaryButtonText: { color: '#fff', fontSize: 15, fontWeight: '700' },
   cellCount: { fontSize: 9, backgroundColor: '#C82333', color: '#fff', borderRadius: 6, paddingHorizontal: 4, marginTop: 2 },
 });
