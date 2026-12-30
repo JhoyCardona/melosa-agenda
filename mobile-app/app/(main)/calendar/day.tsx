@@ -103,8 +103,12 @@ export default function DayDetailScreen() {
       if (listRes.status === 'fulfilled') {
         const filtered = listRes.value.data
           .filter((o: Order) => o.deliveryDate.slice(0, 10) === date && o.status !== 'CANCELLED')
+          // By pickup time (what Melosa sees), not queue start: times she set
+          // by hand can overlap or jump ahead of the queue.
           .sort(
-            (a: Order, b: Order) => (a.deliveryStartMinutes ?? 0) - (b.deliveryStartMinutes ?? 0)
+            (a: Order, b: Order) =>
+              (a.deliveryStartMinutes ?? 0) + (a.deliveryDurationMin ?? 0) -
+              ((b.deliveryStartMinutes ?? 0) + (b.deliveryDurationMin ?? 0))
           );
         setOrders(filtered);
       }
@@ -174,6 +178,12 @@ export default function DayDetailScreen() {
   // Price of a pedido personalizado; errors propagate so OrderCard alerts.
   async function handleSetCustomPrice(orderId: string, price: number) {
     await api.patch(`/orders/${orderId}/custom-price`, { price });
+    await loadData('refresh');
+  }
+
+  // New pickup time chosen by Melosa; the list re-sorts by time on reload.
+  async function handleChangePickupTime(orderId: string, pickupMinutes: number) {
+    await api.patch(`/orders/${orderId}/pickup-time`, { pickupMinutes });
     await loadData('refresh');
   }
 
@@ -300,6 +310,7 @@ export default function DayDetailScreen() {
                   onApplyCredit={() => handleApplyCredit(order.id)}
                   onSaveNotes={(notes) => handleSaveNotes(order.id, notes)}
                   onSetCustomPrice={(price) => handleSetCustomPrice(order.id, price)}
+                  onChangePickupTime={(minutes) => handleChangePickupTime(order.id, minutes)}
                   actions={[
                     { label: 'Completar', onPress: () => handleMarkCompleted(order.id) },
                     {

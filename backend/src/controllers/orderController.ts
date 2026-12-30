@@ -1080,3 +1080,42 @@ export async function applyClientCredit(req: AuthRequest, res: Response) {
     res.status(500).json({ error: 'No se pudo aplicar el saldo a favor' });
   }
 }
+
+// Melosa moves an order's pickup time to whatever clock time she wants, from
+// the agenda. PATCH /orders/:orderId/pickup-time { pickupMinutes }
+// Overlaps are allowed on purpose (two orders at 4:00 p.m. is fine), and the
+// day's timeline cursor is NOT touched: other orders keep their times and new
+// web bookings keep queuing exactly as before. The order's duration is kept,
+// only its start moves, so "recoge desde" (start + duration) = the new time.
+export async function updatePickupTime(req: AuthRequest, res: Response) {
+  const orderId = req.params.orderId as string;
+  const pickupMinutes = Number(req.body.pickupMinutes);
+  if (!Number.isInteger(pickupMinutes) || pickupMinutes < 0 || pickupMinutes >= 1440) {
+    return res.status(400).json({ error: 'La hora no es válida' });
+  }
+
+  try {
+    const order = await prisma.order.findUnique({ where: { id: orderId } });
+    if (!order) return res.status(404).json({ error: 'Pedido no encontrado' });
+    if (order.status === OrderStatus.CANCELLED || order.status === OrderStatus.COMPLETED) {
+      return res.status(409).json({ error: 'Este pedido ya está cancelado o entregado' });
+    }
+
+    const dateStr = dateStrOf(order.deliveryDate);
+    const updated = await prisma.order.update({
+      where: { id: orderId },
+      data: {
+        deliveryStartMinutes: pickupMinutes - order.deliveryDurationMin,
+        // Still waiting for payment → its deadline follows the new pickup time
+        // (pickup − 24h, the usual rule).
+        ...(order.status === OrderStatus.AWAITING_PAYMENT && {
+          paymentDueDate: computePaymentDueDate(dateStr, pickupMinutes),
+        }),
+      },
+    });
+    res.json({ ...updated, deliveryTimeLabel: minutesToLabel(pickupMinutes) });
+  } catch (error) {
+    console.error('Error cambiando la hora del pedido:', error);
+    res.status(500).json({ error: 'Error al cambiar la hora' });
+  }
+}

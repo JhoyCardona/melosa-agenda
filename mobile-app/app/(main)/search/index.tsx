@@ -68,6 +68,13 @@ export default function SearchByTicketScreen() {
     await handleSearch();
   }
 
+  // New pickup time chosen by Melosa; errors propagate so OrderCard alerts.
+  async function handleChangePickupTime(pickupMinutes: number) {
+    if (!order) return;
+    await api.patch(`/orders/${order.id}/pickup-time`, { pickupMinutes });
+    await handleSearch();
+  }
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Buscar pedido por ticket</Text>
@@ -112,6 +119,7 @@ export default function SearchByTicketScreen() {
           onApplyCredit={handleApplyCredit}
           onSaveNotes={handleSaveNotes}
           onSetCustomPrice={handleSetCustomPrice}
+          onChangePickupTime={handleChangePickupTime}
         />
       )}
     </ScrollView>

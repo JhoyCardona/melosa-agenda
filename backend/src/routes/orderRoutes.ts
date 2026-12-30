@@ -13,6 +13,7 @@ import {
   updateOrderItem,
   deleteOrder,
   applyClientCredit,
+  updatePickupTime,
 } from '../controllers/orderController';
 import { setCustomOrderPrice } from '../controllers/customOrderController';
 import { authMiddleware } from '../middleware/authMiddleware';
@@ -30,6 +31,7 @@ router.get('/ticket/:ticketNumber', authMiddleware, getOrderByTicket);
 router.get('/:orderId', authMiddleware, getOrderById);
 router.get('/', authMiddleware, listOrders);
 router.patch('/:orderId', authMiddleware, updateOrder);
+router.patch('/:orderId/pickup-time', authMiddleware, updatePickupTime);
 router.patch('/:orderId/custom-price', authMiddleware, setCustomOrderPrice);
 router.patch('/items/:itemId', authMiddleware, updateOrderItem);
 router.delete('/:orderId', authMiddleware, deleteOrder);

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image, TextInput, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Image, TextInput, Alert, ActivityIndicator, Platform } from 'react-native';
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import ImageViewerModal from './ImageViewerModal';
 
 // Colombians type amounts as "20.000" or "20,000" for twenty thousand. Plain
@@ -165,6 +166,9 @@ interface OrderCardProps {
   onSaveNotes?: (notes: string) => Promise<void>;
   // Sets the price of a pedido personalizado. Should throw on failure.
   onSetCustomPrice?: (price: number) => Promise<void>;
+  // Moves the pickup time (minutes from midnight) to any time Melosa wants;
+  // overlapping other orders is fine. Should throw on failure.
+  onChangePickupTime?: (pickupMinutes: number) => Promise<void>;
 }
 
 // Same cap as the backend (MAX_NOTES_LENGTH).
@@ -211,6 +215,7 @@ export default function OrderCard({
   onApplyCredit,
   onSaveNotes,
   onSetCustomPrice,
+  onChangePickupTime,
 }: OrderCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [viewingImage, setViewingImage] = useState<string | null>(null);
@@ -292,6 +297,49 @@ export default function OrderCard({
   const canSetPrice =
     isCustom && !!onSetCustomPrice && !['FULLY_PAID', 'COMPLETED', 'CANCELLED'].includes(order.status);
   const [priceInput, setPriceInput] = useState('');
+
+  const pickupMinutes =
+    typeof order.deliveryStartMinutes === 'number'
+      ? order.deliveryStartMinutes + (order.deliveryDurationMin ?? 0)
+      : null;
+  const canChangeTime =
+    !!onChangePickupTime && pickupMinutes !== null && !['CANCELLED', 'COMPLETED'].includes(order.status);
+
+  function saveNewTime(minutes: number) {
+    if (minutes === pickupMinutes) return;
+    Alert.alert('Cambiar hora', `¿Pasar el pedido #${order.ticketNumber} a las ${minutesToLabel(minutes)}?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Sí, cambiar',
+        onPress: () =>
+          runAction(async () => {
+            try {
+              await onChangePickupTime!(minutes);
+            } catch (error: any) {
+              Alert.alert('Error', error?.response?.data?.error ?? 'No se pudo cambiar la hora. Revisa tu internet.');
+            }
+          }),
+      },
+    ]);
+  }
+
+  // Android's own clock dialog. The Date is only a carrier for hour/minute.
+  function handleChangeTime() {
+    if (Platform.OS !== 'android') {
+      Alert.alert('Cambiar hora', 'Esta opción está disponible en el celular Android.');
+      return;
+    }
+    const current = new Date();
+    current.setHours(Math.floor((pickupMinutes ?? 960) / 60), (pickupMinutes ?? 960) % 60, 0, 0);
+    DateTimePickerAndroid.open({
+      value: current,
+      mode: 'time',
+      is24Hour: false,
+      onChange: (event, date) => {
+        if (event.type === 'set' && date) saveNewTime(date.getHours() * 60 + date.getMinutes());
+      },
+    });
+  }
 
   function handleSetPrice() {
     const price = parseAmount(priceInput);
@@ -412,11 +460,19 @@ export default function OrderCard({
 
             <Text style={styles.blockLabel}>Datos de contacto</Text>
             <Text style={styles.detailLine}>Entrega: {formatDeliveryDateTime(order.deliveryDate)}</Text>
-            {typeof order.deliveryStartMinutes === 'number' && (
-              <Text style={styles.detailLine}>
-                Listo a partir de las{' '}
-                {minutesToLabel(order.deliveryStartMinutes + (order.deliveryDurationMin ?? 0))}
-              </Text>
+            {pickupMinutes !== null && (
+              <View style={styles.timeRow}>
+                <Text style={[styles.detailLine, { flex: 1 }]}>Listo a partir de las {minutesToLabel(pickupMinutes)}</Text>
+                {canChangeTime && (
+                  <TouchableOpacity
+                    style={[styles.timeButton, busy && styles.buttonDisabled]}
+                    onPress={handleChangeTime}
+                    disabled={busy}
+                  >
+                    <Text style={styles.timeButtonText}>Cambiar hora</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             )}
             <Text style={styles.detailLine}>Teléfono: {order.clientPhone}</Text>
             {order.deliveryAddress ? (
@@ -753,5 +809,8 @@ const styles = StyleSheet.create({
     color: '#3E2723',
   },
   customPriceButton: { backgroundColor: '#C82333', borderRadius: 6, paddingVertical: 10, paddingHorizontal: 12, flexShrink: 0 },
+  timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
+  timeButton: { borderWidth: 1, borderColor: '#C82333', borderRadius: 6, paddingVertical: 4, paddingHorizontal: 10 },
+  timeButtonText: { color: '#C82333', fontSize: 12, fontWeight: '700' },
   customHint: { fontSize: 11, color: '#7A5A00', marginTop: 6 },
 });
