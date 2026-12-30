@@ -3,7 +3,7 @@ import { PrismaClient, OrderSource, OrderStatus } from '@prisma/client';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { isBusinessDay } from '../utils/colombianHolidays';
 import { computePaymentDueDate, earliestPublicDeliveryDate, isValidIsoDate } from '../utils/colombiaTime';
-import { reserveDeliverySlot, minutesToLabel, isNotEnoughRoomError, isDateBlocked } from '../services/availability';
+import { minutesToLabel, isDateBlocked, openMinuteFor, CLOSE_MINUTE } from '../services/availability';
 import { computeRequiredPaymentPercent } from '../services/pricing';
 import { MAX_CLIENT_NAME_LENGTH } from '../services/limits';
 import cloudinary from '../config/cloudinary';
@@ -16,9 +16,11 @@ import cloudinary from '../config/cloudinary';
 
 const prisma = new PrismaClient();
 
-// How much of the day's timeline a custom order takes. There's no catalog size
-// to read prepMinutes from, so it's one fixed block for now.
-export const CUSTOM_ORDER_PREP_MINUTES = 30;
+// The client picks the pickup time themselves, in steps of this many minutes,
+// within the day's delivery window. A custom order does NOT take room on the
+// day's timeline (no reserveDeliverySlot, cursor untouched) — same as an admin
+// order with a fixed clock time.
+export const CUSTOM_PICKUP_STEP_MINUTES = 30;
 
 export const MAX_CUSTOM_PORTIONS = 300;
 export const MAX_FLAVOR_LENGTH = 80;
@@ -59,6 +61,7 @@ export async function createCustomOrder(req: Request, res: Response) {
   const clientNotes = trimmed(req.body.notes);
   const referenceImageUrl = trimmed(req.body.referenceImageUrl);
   const portions = Number(req.body.portions);
+  const pickupMinutes = Number(req.body.pickupMinutes);
 
   if (!clientName || !clientPhone || !deliveryDate) {
     return res.status(400).json({ error: 'Nombre, teléfono y fecha de entrega son obligatorios.' });
@@ -99,6 +102,18 @@ export async function createCustomOrder(req: Request, res: Response) {
     return res.status(400).json({ error: 'Ese día no está disponible. Elige otra fecha.' });
   }
 
+  const openMinute = openMinuteFor(deliveryDate);
+  if (
+    !Number.isInteger(pickupMinutes) ||
+    pickupMinutes < openMinute ||
+    pickupMinutes > CLOSE_MINUTE ||
+    (pickupMinutes - openMinute) % CUSTOM_PICKUP_STEP_MINUTES !== 0
+  ) {
+    return res.status(400).json({
+      error: `Elige una hora de entrega entre las ${minutesToLabel(openMinute)} y las ${minutesToLabel(CLOSE_MINUTE)}`,
+    });
+  }
+
   const normalizedPhone = clientPhone.replace(/[^\d+]/g, '');
   if (normalizedPhone.replace(/\D/g, '').length < 7) {
     return res.status(400).json({
@@ -107,16 +122,15 @@ export async function createCustomOrder(req: Request, res: Response) {
   }
 
   try {
-    const order = await prisma.$transaction(async (tx) => {
-      const slot = await reserveDeliverySlot(tx, deliveryDate, CUSTOM_ORDER_PREP_MINUTES);
-      const pickupMinutes = slot.startMinutes + slot.durationMin;
-      return tx.order.create({
+    const order = await prisma.order.create({
         data: {
           clientName,
           clientPhone: normalizedPhone,
           deliveryDate: new Date(deliveryDate),
-          deliveryStartMinutes: slot.startMinutes,
-          deliveryDurationMin: slot.durationMin,
+          // Client-chosen clock time, off the timeline: duration 0 so the
+          // agenda's "recoge desde" (start + duration) is exactly that time.
+          deliveryStartMinutes: pickupMinutes,
+          deliveryDurationMin: 0,
           source: OrderSource.WEB_CUSTOM,
           status: OrderStatus.AWAITING_PAYMENT,
           paymentDueDate: computePaymentDueDate(deliveryDate, pickupMinutes),
@@ -137,13 +151,12 @@ export async function createCustomOrder(req: Request, res: Response) {
                 referenceImageUrl,
                 priceAtOrder: 0,
                 pointsAtOrder: 0,
-                prepMinutesAtOrder: CUSTOM_ORDER_PREP_MINUTES,
+                prepMinutesAtOrder: 0,
               },
             ],
           },
         },
       });
-    });
 
     res.status(201).json({
       ticketNumber: order.ticketNumber,
@@ -151,9 +164,6 @@ export async function createCustomOrder(req: Request, res: Response) {
       deliveryTimeLabel: minutesToLabel(order.deliveryStartMinutes + order.deliveryDurationMin),
     });
   } catch (error) {
-    if (isNotEnoughRoomError(error)) {
-      return res.status(409).json({ error: (error as Error).message });
-    }
     console.error('Error creando pedido personalizado:', error);
     res.status(500).json({ error: 'Error al crear el pedido' });
   }

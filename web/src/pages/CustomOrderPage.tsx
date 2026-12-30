@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import api, { getWithRetry } from '../api';
-import type { DeliveryPreview, PublicCakeCatalog } from '../types';
+import api from '../api';
+import type { DeliveryPreview } from '../types';
 import { AnnouncementBar, SiteFooter, SiteHeader } from '../components/SiteChrome';
 import { waLink, BUSINESS } from '../config';
 import { MAX_CLIENT_NAME, earliestDeliveryDateString, formatDeliveryDate } from '../bookingShared';
@@ -12,12 +12,15 @@ import './CustomOrderPage.css';
 // The order is booked with no price — Melosa sets it from the agenda, and the
 // client pays once she sends it.
 
-// Mirrors the backend (customOrderController.ts).
-const CUSTOM_ORDER_PREP_MINUTES = 30;
+// Mirrors the backend (customOrderController.ts + services/availability.ts).
+// The client picks the pickup time; it takes no room on the day's timeline.
+const PICKUP_STEP_MINUTES = 30;
+const OPEN_MINUTE = 840; // 2:00 p.m.
+const MONDAY_OPEN_MINUTE = 960; // 4:00 p.m.
+const CLOSE_MINUTE = 1230; // 8:30 p.m.
 const MAX_PORTIONS = 300;
 const MAX_FLAVOR = 80;
 const MAX_NOTES = 1000;
-const OTHER = '__otro__';
 
 interface CustomOrderResult {
   ticketNumber: number;
@@ -25,72 +28,22 @@ interface CustomOrderResult {
   deliveryTimeLabel: string;
 }
 
-// A select of the flavors Melosa has active in the catalog, plus "Otro" that
-// opens a free-text box (a custom cake may use a flavor that isn't listed).
-function FlavorPicker(props: {
-  label: string;
-  options: string[];
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  const { label, options, value, onChange } = props;
-  const [choice, setChoice] = useState('');
-  // No active flavors loaded (or the catalog failed): plain text box.
-  const freeText = options.length === 0 || choice === OTHER;
-  return (
-    <>
-      <label className="field-label">{label}</label>
-      {options.length > 0 && (
-        <select
-          value={choice}
-          onChange={(e) => {
-            setChoice(e.target.value);
-            onChange(e.target.value === OTHER ? '' : e.target.value);
-          }}
-        >
-          <option value="" disabled>
-            Elige una opción
-          </option>
-          {options.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-          <option value={OTHER}>Otro (lo escribo yo)</option>
-        </select>
-      )}
-      {freeText && (
-        <input
-          type="text"
-          maxLength={MAX_FLAVOR}
-          placeholder="Escribe el sabor"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      )}
-    </>
-  );
+function minutesToLabel(m: number): string {
+  const h = Math.floor(m / 60);
+  return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h >= 12 ? 'p.m.' : 'a.m.'}`;
+}
+
+// Pickup times offered for a date: every 30 min of that day's delivery window.
+function pickupOptions(dateStr: string): number[] {
+  const isMonday = new Date(`${dateStr}T12:00:00`).getDay() === 1;
+  const open = isMonday ? MONDAY_OPEN_MINUTE : OPEN_MINUTE;
+  const out: number[] = [];
+  for (let m = open; m <= CLOSE_MINUTE; m += PICKUP_STEP_MINUTES) out.push(m);
+  return out;
 }
 
 export default function CustomOrderPage() {
   const earliestDate = earliestDeliveryDateString();
-
-  const [bizcochos, setBizcochos] = useState<string[]>([]);
-  const [rellenos, setRellenos] = useState<string[]>([]);
-  useEffect(() => {
-    getWithRetry<PublicCakeCatalog>('/public-orders/cake-catalog')
-      .then((c) => {
-        const names = (kind: string) =>
-          Array.from(new Set(c.flavors.filter((f) => f.kind === kind).map((f) => f.name))).sort((a, b) =>
-            a.localeCompare(b, 'es'),
-          );
-        setBizcochos(names('BIZCOCHO'));
-        setRellenos(names('RELLENO'));
-      })
-      .catch(() => {
-        // Falls back to free-text flavor boxes.
-      });
-  }, []);
 
   // ---- Reference photo (uploaded as soon as it's picked) ----
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -129,13 +82,14 @@ export default function CustomOrderPage() {
   const [relleno, setRelleno] = useState('');
   const [notes, setNotes] = useState('');
   const [deliveryDate, setDeliveryDate] = useState('');
+  const [pickupMinutes, setPickupMinutes] = useState('');
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
 
   const portionsNumber = Number(portions);
   const portionsValid = Number.isInteger(portionsNumber) && portionsNumber >= 1 && portionsNumber <= MAX_PORTIONS;
 
-  // ---- Pickup-time preview for the chosen date ----
+  // ---- Is the chosen date open? (Sundays, holidays, blocked days) ----
   const [preview, setPreview] = useState<DeliveryPreview | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   useEffect(() => {
@@ -146,14 +100,21 @@ export default function CustomOrderPage() {
     setLoadingPreview(true);
     api
       .get<DeliveryPreview>('/public-orders/availability', {
-        params: { date: deliveryDate, minutes: CUSTOM_ORDER_PREP_MINUTES },
+        params: { date: deliveryDate, minutes: 0 },
       })
       .then((res) => setPreview(res.data))
       .catch(() => setPreview(null))
       .finally(() => setLoadingPreview(false));
   }, [deliveryDate]);
   const dateTooSoon = !!deliveryDate && deliveryDate < earliestDate;
-  const dateOk = !!deliveryDate && !dateTooSoon && !!preview?.isBusinessDay && !preview.isBlocked && !!preview.fits;
+  // Custom orders don't take room on the timeline, so a "full" day is still fine.
+  const dateOk = !!deliveryDate && !dateTooSoon && !!preview?.isBusinessDay && !preview.isBlocked;
+  const timeOptions = deliveryDate ? pickupOptions(deliveryDate) : [];
+  // Drop a picked time that the new date doesn't offer (Monday opens at 4:00).
+  useEffect(() => {
+    if (pickupMinutes && !timeOptions.includes(Number(pickupMinutes))) setPickupMinutes('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deliveryDate]);
 
   // What's still missing, listed above the button so the client knows why it's off.
   const missing = useMemo(() => {
@@ -163,10 +124,11 @@ export default function CustomOrderPage() {
     if (!bizcocho.trim()) m.push('el sabor del bizcocho');
     if (!relleno.trim()) m.push('el sabor del relleno');
     if (!dateOk) m.push('una fecha disponible');
+    if (!pickupMinutes) m.push('la hora de entrega');
     if (!clientName.trim()) m.push('tu nombre');
     if (clientPhone.replace(/\D/g, '').length < 7) m.push('tu teléfono');
     return m;
-  }, [photoUrl, portionsValid, bizcocho, relleno, dateOk, clientName, clientPhone]);
+  }, [photoUrl, portionsValid, bizcocho, relleno, dateOk, pickupMinutes, clientName, clientPhone]);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -182,6 +144,7 @@ export default function CustomOrderPage() {
         clientName: name,
         clientPhone: phone,
         deliveryDate,
+        pickupMinutes: Number(pickupMinutes),
         portions: portionsNumber,
         bizcocho: bizcocho.trim(),
         relleno: relleno.trim(),
@@ -196,7 +159,7 @@ export default function CustomOrderPage() {
           `Bizcocho: ${bizcocho.trim()}\n` +
           `Relleno: ${relleno.trim()}\n\n` +
           `Día: ${formatDeliveryDate(deliveryDate)}\n` +
-          `Hora: ${res.data.deliveryTimeLabel} (hora mínima de entrega)\n\n` +
+          `Hora de entrega: ${res.data.deliveryTimeLabel}\n\n` +
           `Ya agendé mi pedido personalizado, quedo pendiente del precio para hacer el pago.`,
       );
       setSent({ ticketNumber: res.data.ticketNumber, waHref });
@@ -293,8 +256,23 @@ export default function CustomOrderPage() {
                 <p className="warning">Escribe un número de porciones entre 1 y {MAX_PORTIONS}.</p>
               )}
 
-              <FlavorPicker label="Sabor del bizcocho" options={bizcochos} value={bizcocho} onChange={setBizcocho} />
-              <FlavorPicker label="Sabor del relleno" options={rellenos} value={relleno} onChange={setRelleno} />
+              <label className="field-label">Sabor del bizcocho</label>
+              <input
+                type="text"
+                maxLength={MAX_FLAVOR}
+                placeholder="Ej: Red velvet"
+                value={bizcocho}
+                onChange={(e) => setBizcocho(e.target.value)}
+              />
+              <label className="field-label">Sabor del relleno</label>
+              <input
+                type="text"
+                maxLength={MAX_FLAVOR}
+                placeholder="Ej: Nutella con fresas"
+                value={relleno}
+                onChange={(e) => setRelleno(e.target.value)}
+              />
+              <p className="field-hint">Escribe el sabor que quieras, aunque no esté en nuestro catálogo.</p>
 
               <label className="field-label">Notas</label>
               <textarea
@@ -312,7 +290,7 @@ export default function CustomOrderPage() {
 
             {/* ---------- Fecha ---------- */}
             <section className="booking-block">
-              <h2>3. Fecha de entrega</h2>
+              <h2>3. Fecha y hora de entrega</h2>
               <input
                 type="date"
                 min={earliestDate}
@@ -323,27 +301,29 @@ export default function CustomOrderPage() {
               {dateTooSoon && (
                 <p className="warning">Esa fecha es muy pronto. Elige una a partir del {formatDeliveryDate(earliestDate)}.</p>
               )}
-              {deliveryDate && !dateTooSoon && (
-                <div className="slot-box">
-                  {loadingPreview && <p className="slot-hint">Revisando ese día...</p>}
-                  {!loadingPreview && preview && !preview.isBusinessDay && (
-                    <p className="warning">Ese día no agendamos (domingo o festivo). Elige otra fecha.</p>
-                  )}
-                  {!loadingPreview && preview?.isBusinessDay && preview.isBlocked && (
-                    <p className="warning">Ese día no está disponible. Elige otra fecha.</p>
-                  )}
-                  {!loadingPreview && preview?.isBusinessDay && !preview.isBlocked && !preview.fits && (
-                    <p className="warning">Ese día ya está lleno. Elige otra fecha.</p>
-                  )}
-                  {!loadingPreview && dateOk && (
-                    <>
-                      <p className="slot-label">Tu pedido estaría listo</p>
-                      <p className="slot-time">a partir de las {preview!.deliveryTimeLabel}</p>
-                      <p className="slot-sub">Puedes recogerlo a esa hora o más tarde, hasta las {preview!.closesAtLabel}</p>
-                    </>
-                  )}
-                </div>
+              {deliveryDate && !dateTooSoon && !loadingPreview && preview && !preview.isBusinessDay && (
+                <p className="warning">Ese día no agendamos (domingo o festivo). Elige otra fecha.</p>
               )}
+              {deliveryDate && !dateTooSoon && !loadingPreview && preview?.isBusinessDay && preview.isBlocked && (
+                <p className="warning">Ese día no está disponible. Elige otra fecha.</p>
+              )}
+
+              <label className="field-label">Hora de entrega</label>
+              <select
+                value={pickupMinutes}
+                disabled={!dateOk}
+                onChange={(e) => setPickupMinutes(e.target.value)}
+              >
+                <option value="" disabled>
+                  {dateOk ? 'Elige la hora' : 'Primero elige una fecha disponible'}
+                </option>
+                {timeOptions.map((m) => (
+                  <option key={m} value={m}>
+                    {minutesToLabel(m)}
+                  </option>
+                ))}
+              </select>
+              <p className="field-hint">Tu pedido estará listo a la hora que elijas.</p>
             </section>
 
             {/* ---------- Datos ---------- */}
