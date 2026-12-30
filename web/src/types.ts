@@ -270,6 +270,10 @@ export interface PublicCakeFlavor {
 
 export interface PublicCakeCatalog {
   designs: PublicCakeDesign[];
+  // Home page "Favoritos" picked by Melosa in the admin, in display order
+  // (cake catalog only). colorId null = the design's first color. Missing on
+  // an older backend.
+  featured?: { designId: string; colorId: string | null }[];
   flavors: PublicCakeFlavor[];
   // Per-cake surcharge for adding print image(s), by print type (cake prices).
   printImagePrices: Record<PrintImageType, number>;

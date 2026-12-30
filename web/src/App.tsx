@@ -14,6 +14,7 @@ import AdminPanelPage from './pages/AdminPanelPage';
 import CakeModulePage from './pages/CakeModulePage';
 import CakeSettingsPage from './pages/CakeSettingsPage';
 import CakeDesignsPage from './pages/CakeDesignsPage';
+import FeaturedDesignsPage from './pages/FeaturedDesignsPage';
 import AlfajorModulePage from './pages/AlfajorModulePage';
 import AlfajorCakePage from './pages/AlfajorCakePage';
 import AlfajorCakeModulePage from './pages/AlfajorCakeModulePage';
@@ -54,6 +55,7 @@ export default function App() {
         <Route path="/admin/tortas" element={<CakeModulePage />} />
         <Route path="/admin/tortas/sabores-tamanos" element={<CakeSettingsPage key="CAKE" />} />
         <Route path="/admin/tortas/disenos" element={<CakeDesignsPage key="CAKE" />} />
+        <Route path="/admin/tortas/favoritos" element={<FeaturedDesignsPage />} />
         <Route path="/admin/alfajores" element={<AlfajorModulePage />} />
         <Route path="/admin/alfajores/torta" element={<AlfajorCakeModulePage />} />
         <Route

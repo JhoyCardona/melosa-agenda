@@ -18,9 +18,9 @@ import localMelosa from '../assets/local-melosa.jpeg';
 // pickup-only notice. Header, announcement strip and
 // footer are the shared SiteChrome ones.
 
-// Hand-picked showcase, in display order: design name + the color whose photo
-// to show. Matched by name, ignoring case and accents, so a renamed or deleted
-// design just drops out. No color = the design's first one.
+// Favorites come from the admin (Módulo tortas → Favoritos), via the catalog's
+// `featured` list. This hardcoded list is only the fallback for an older
+// backend that doesn't send it yet. Matched by name, ignoring case and accents.
 const FEATURED: { design: string; color?: string }[] = [
   { design: 'Encanto Coquette', color: 'Rosado' },
   { design: 'Lago Encantado', color: 'Verde Pastel' },
@@ -38,7 +38,15 @@ interface Favorite {
 const normalize = (text: string) =>
   text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
-function pickFeatured(designs: PublicCakeDesign[]): Favorite[] {
+function pickFeatured(catalog: PublicCakeCatalog): Favorite[] {
+  const { designs, featured } = catalog;
+  if (featured) {
+    return featured.flatMap(({ designId, colorId }) => {
+      const design = designs.find((d) => d.id === designId);
+      const color = design?.colors.find((c) => c.id === colorId) ?? design?.colors[0];
+      return design && color ? [{ design, color }] : [];
+    });
+  }
   return FEATURED.flatMap(({ design: name, color: colorName }) => {
     const design = designs.find((d) => normalize(d.name) === normalize(name));
     const color =
@@ -124,6 +132,7 @@ function fromPrice(design: PublicCakeDesign): number | null {
 
 export default function HomePage() {
   const [favorites, setFavorites] = useState<Favorite[] | null>(null);
+  const [favoritesError, setFavoritesError] = useState(false);
   const [alfajorCards, setAlfajorCards] = useState<AlfajorCard[] | null>(null);
   // Small alfajores, one card per flavor (A→Z). Same card shape as the alfajor cakes.
   const [boxCards, setBoxCards] = useState<AlfajorCard[] | null>(null);
@@ -132,9 +141,10 @@ export default function HomePage() {
 
   useEffect(() => {
     getWithRetry<PublicCakeCatalog>('/public-orders/cake-catalog')
-      .then((data) => setFavorites(pickFeatured(data.designs)))
+      .then((data) => setFavorites(pickFeatured(data)))
       .catch((err) => {
         console.error('Error cargando catálogo:', err);
+        setFavoritesError(true);
         setFavorites([]);
       });
     async function loadAlfajor() {
@@ -238,7 +248,10 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* ---------- Favorites: hand-picked designs, framed by bulb rows ---------- */}
+        {/* ---------- Favorites: hand-picked designs, framed by bulb rows ----------
+            Hidden altogether when Melosa left every slot empty. */}
+        {(favorites === null || favorites.length > 0 || favoritesError) && (
+        <>
         <div className="nh-lights" aria-hidden="true">
           <BulbRow />
         </div>
@@ -251,7 +264,7 @@ export default function HomePage() {
           </div>
           {favorites === null ? (
             <p className="nh-muted">Cargando diseños…</p>
-          ) : favorites.length === 0 ? (
+          ) : favoritesError ? (
             <p className="nh-muted">
               No pudimos cargar los diseños. <Link to="/catalogo">Ir al catálogo</Link>
             </p>
@@ -278,6 +291,8 @@ export default function HomePage() {
         <div className="nh-lights" aria-hidden="true">
           <BulbRow />
         </div>
+        </>
+        )}
 
         {/* ---------- Alfajor cakes: same cards and bulb frame as Favoritos ---------- */}
         <section className="nh-section nh-section-soft nh-alfajor" id="alfajor">

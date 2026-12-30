@@ -27,6 +27,9 @@ export default function CakeModulePage() {
         <Link to="/admin/tortas/disenos" className="cs-menu-item">
           Modificar / agregar diseños
         </Link>
+        <Link to="/admin/tortas/favoritos" className="cs-menu-item">
+          Favoritos de la página principal
+        </Link>
         <Link to="/admin/tortas/sabores-tamanos" className="cs-menu-item">
           Sabores, tamaños y formas
         </Link>

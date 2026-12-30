@@ -147,7 +147,7 @@ function bookableParts(color: CatalogColor, category: ItemCategory, boxSizes?: S
 // would reject. `lines` picks the product lines to include.
 export async function getPublicCakeCatalog(lines: CatalogLine[] = [ItemCategory.CAKE]) {
   const withAlfajores = lines.includes(ItemCategory.ALFAJOR_UNIT);
-  const [designs, flavors, alfajorBoxes] = await Promise.all([
+  const [designs, flavors, alfajorBoxes, featured] = await Promise.all([
     prisma.productDesign.findMany({
       where: { ...V2_DESIGN_WHERE, category: { in: lines } },
       orderBy: { name: 'asc' },
@@ -158,6 +158,10 @@ export async function getPublicCakeCatalog(lines: CatalogLine[] = [ItemCategory.
       include: { surcharges: { include: { size: true } } },
     }),
     withAlfajores ? loadAlfajorBoxes() : null,
+    // Home page "Favoritos" (cakes only), edited from the admin.
+    lines.includes(ItemCategory.CAKE)
+      ? prisma.featuredDesign.findMany({ orderBy: { position: 'asc' } })
+      : [],
   ]);
   const alfajorBoxSizes = alfajorBoxes ? sizesWithBoxes(alfajorBoxes) : undefined;
 
@@ -215,6 +219,12 @@ export async function getPublicCakeCatalog(lines: CatalogLine[] = [ItemCategory.
 
   return {
     designs: catalog,
+    // Home page favorites, in display order. A design that isn't bookable
+    // (left out of `designs`) is dropped here too; a missing color falls back
+    // to the design's first one on the page.
+    featured: featured
+      .filter((f) => catalog.some((d) => d.id === f.productDesignId))
+      .map((f) => ({ designId: f.productDesignId, colorId: f.colorId })),
     // Cake prices, kept for pages that predate per-line prices; the booking
     // pages read the line's own entry from printImagePricesByLine.
     printImagePrices: PRINT_IMAGE_PRICES,

@@ -204,6 +204,22 @@ model ProductDesign {
   orderItems  OrderItem[]
   images      ProductDesignImage[]
   imageLimits DesignImageLimit[]
+  featured    FeaturedDesign[]
+}
+
+// "Favoritos" on the public home page: up to 6 hand-picked cakes, edited by
+// Melosa from the web admin (Módulo tortas → Favoritos). One row per filled
+// slot; an empty slot simply has no row. Deleting a design removes its slot;
+// deleting the chosen color falls back to the design's first color.
+model FeaturedDesign {
+  // 1-6, display order on the home page.
+  position        Int                 @id
+  productDesignId String
+  productDesign   ProductDesign       @relation(fields: [productDesignId], references: [id], onDelete: Cascade)
+  // Which color's photo the card shows. Null = the design's first color.
+  colorId         String?
+  color           ProductDesignImage? @relation(fields: [colorId], references: [id], onDelete: SetNull)
+  updatedAt       DateTime            @updatedAt
 }
 
 // One color (decoration) of a design: its name + the photo the client sees.
@@ -222,6 +238,7 @@ model ProductDesignImage {
   allowedFlavors CakeFlavor[]     @relation("ColorFlavors")
   allowedShapes  CakeShape[]      @relation("ColorShapes")
   sizePrices     ColorSizePrice[]
+  featured       FeaturedDesign[]
 
   @@unique([productDesignId, colorName])
 }
