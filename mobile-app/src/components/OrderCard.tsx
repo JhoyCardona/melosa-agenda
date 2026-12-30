@@ -87,6 +87,11 @@ interface Order {
   depositPaid: string;
   status: string;
   notes: string | null;
+  // WEB_CUSTOM = booked from the "pedido personalizado" page: highlighted in
+  // gold and born with totalPrice 0 until Melosa sets the price here.
+  source?: 'WEB_PUBLIC' | 'MANUAL' | 'WEB_CUSTOM';
+  // What the client wrote in "Notas" on that page (not Melosa's internal notes).
+  clientNotes?: string | null;
   items: OrderItem[];
   // Set when the client changed or cancelled it from their private web link.
   modifiedByClientAt?: string | null;
@@ -158,6 +163,8 @@ interface OrderCardProps {
   // When given, the notes become editable; the client never sees them. Should
   // throw on failure so the typed text isn't lost.
   onSaveNotes?: (notes: string) => Promise<void>;
+  // Sets the price of a pedido personalizado. Should throw on failure.
+  onSetCustomPrice?: (price: number) => Promise<void>;
 }
 
 // Same cap as the backend (MAX_NOTES_LENGTH).
@@ -203,6 +210,7 @@ export default function OrderCard({
   onCancelWithAmount,
   onApplyCredit,
   onSaveNotes,
+  onSetCustomPrice,
 }: OrderCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [viewingImage, setViewingImage] = useState<string | null>(null);
@@ -268,8 +276,8 @@ export default function OrderCard({
     });
   }
 
-  const showMarkDeposit = onPaymentUpdate && order.status !== 'DEPOSIT_PAID' && order.status !== 'FULLY_PAID' && order.status !== 'COMPLETED' && order.status !== 'CANCELLED';
-  const showMarkFull = onPaymentUpdate && order.status !== 'FULLY_PAID' && order.status !== 'COMPLETED' && order.status !== 'CANCELLED';
+  const showMarkDeposit = onPaymentUpdate && !(order.source === 'WEB_CUSTOM' && Number(order.totalPrice) === 0) && order.status !== 'DEPOSIT_PAID' && order.status !== 'FULLY_PAID' && order.status !== 'COMPLETED' && order.status !== 'CANCELLED';
+  const showMarkFull = onPaymentUpdate && !(order.source === 'WEB_CUSTOM' && Number(order.totalPrice) === 0) && order.status !== 'FULLY_PAID' && order.status !== 'COMPLETED' && order.status !== 'CANCELLED';
   const showCancelWithAmount = onCancelWithAmount && order.status !== 'CANCELLED' && order.status !== 'COMPLETED';
   const creditBalance = order.clientCreditBalance ?? 0;
   const owed = Number(order.totalPrice) - Number(order.depositPaid);
@@ -279,11 +287,39 @@ export default function OrderCard({
     owed > 0 &&
     ['AWAITING_PAYMENT', 'DEPOSIT_PAID', 'EXPIRED'].includes(order.status);
   const changedByClient = !!order.modifiedByClientAt;
+  const isCustom = order.source === 'WEB_CUSTOM';
+  const needsPrice = isCustom && Number(order.totalPrice) === 0;
+  const canSetPrice =
+    isCustom && !!onSetCustomPrice && !['FULLY_PAID', 'COMPLETED', 'CANCELLED'].includes(order.status);
+  const [priceInput, setPriceInput] = useState('');
+
+  function handleSetPrice() {
+    const price = parseAmount(priceInput);
+    if (price <= 0) {
+      Alert.alert('Precio inválido', 'Escribe el precio en números. Ej: 180000');
+      return;
+    }
+    Alert.alert('Poner precio', `¿El pedido #${order.ticketNumber} cuesta ${money(price)}?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Sí, guardar',
+        onPress: () =>
+          runAction(async () => {
+            try {
+              await onSetCustomPrice!(price);
+              if (mountedRef.current) setPriceInput('');
+            } catch (error: any) {
+              Alert.alert('Error', error?.response?.data?.error ?? 'No se pudo guardar el precio. Revisa tu internet.');
+            }
+          }),
+      },
+    ]);
+  }
 
   return (
     <>
       <TouchableOpacity
-        style={styles.card}
+        style={[styles.card, isCustom && styles.customCard]}
         onPress={() => setExpanded(!expanded)}
         activeOpacity={0.8}
       >
@@ -300,6 +336,18 @@ export default function OrderCard({
             <View style={[styles.paymentDot, { backgroundColor: paymentDotColor(order.status) }]} />
           )}
         </View>
+        {isCustom && (
+          <View style={styles.customBadgeRow}>
+            <View style={styles.customBadge}>
+              <Text style={styles.customBadgeText}>★ PEDIDO PERSONALIZADO</Text>
+            </View>
+            {needsPrice && (
+              <View style={styles.unpaidBadge}>
+                <Text style={styles.unpaidBadgeText}>SIN PRECIO</Text>
+              </View>
+            )}
+          </View>
+        )}
         {changedByClient && (
           <View style={styles.clientChangeBadge}>
             <Text style={styles.clientChangeBadgeText}>
@@ -311,7 +359,9 @@ export default function OrderCard({
           {firstItem ? itemTitle(firstItem) : ''}
           {order.items.length > 1 ? ` + ${order.items.length - 1} más` : ''}
         </Text>
-        <Text style={styles.price}>Total: ${Number(order.totalPrice).toLocaleString()}</Text>
+        <Text style={[styles.price, needsPrice && styles.priceMissing]}>
+          {needsPrice ? 'Total: falta ponerle precio' : `Total: $${Number(order.totalPrice).toLocaleString()}`}
+        </Text>
         {!expanded && typeof order.deliveryStartMinutes === 'number' && (
           <Text style={styles.pickupLine}>
             Recoge desde las{' '}
@@ -322,6 +372,43 @@ export default function OrderCard({
         {expanded && (
           <View style={styles.expandedSection}>
             <View style={styles.divider} />
+
+            {isCustom && (
+              <View style={styles.customBox}>
+                <Text style={styles.customBoxLabel}>Lo que pidió el cliente</Text>
+                <Text style={styles.detailLine}>
+                  {order.clientNotes ? order.clientNotes : 'No escribió notas.'}
+                </Text>
+                {canSetPrice && (
+                  <>
+                    <Text style={[styles.customBoxLabel, { marginTop: 10 }]}>
+                      {needsPrice ? 'Ponerle precio' : 'Cambiar precio'}
+                    </Text>
+                    <View style={styles.priceRow}>
+                      <TextInput
+                        style={styles.priceInput}
+                        placeholder="Ej: 180000"
+                        placeholderTextColor="rgba(62,39,35,0.4)"
+                        keyboardType="numeric"
+                        value={priceInput}
+                        onChangeText={setPriceInput}
+                        editable={!busy}
+                      />
+                      <TouchableOpacity
+                        style={[styles.customPriceButton, (!priceInput || busy) && styles.buttonDisabled]}
+                        onPress={handleSetPrice}
+                        disabled={!priceInput || busy}
+                      >
+                        <Text style={styles.fullPaidText}>Guardar</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <Text style={styles.customHint}>
+                      Después mándale el precio al cliente por WhatsApp para que haga el abono.
+                    </Text>
+                  </>
+                )}
+              </View>
+            )}
 
             <Text style={styles.blockLabel}>Datos de contacto</Text>
             <Text style={styles.detailLine}>Entrega: {formatDeliveryDateTime(order.deliveryDate)}</Text>
@@ -645,4 +732,26 @@ const styles = StyleSheet.create({
   changeCard: { borderLeftWidth: 3, borderLeftColor: '#C82333', paddingLeft: 8, marginBottom: 8 },
   changeTitle: { fontSize: 13, fontWeight: '700', color: '#3E2723', marginBottom: 2 },
   changeLine: { fontSize: 12, color: '#3E2723', marginBottom: 2 },
+  // Pedido personalizado: gold card so it never blends in with catalog orders.
+  customCard: { backgroundColor: '#FFF6DC', borderColor: '#D4A017', borderWidth: 2, borderLeftWidth: 8 },
+  customBadgeRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4, marginLeft: -8 },
+  customBadge: { backgroundColor: '#D4A017', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, marginLeft: 8 },
+  customBadgeText: { color: '#3E2723', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  priceMissing: { color: '#C82333', fontWeight: '700' },
+  customBox: { backgroundColor: '#FCE9B0', borderRadius: 6, padding: 10, marginBottom: 4 },
+  customBoxLabel: { fontSize: 12, fontWeight: '800', color: '#7A5A00', textTransform: 'uppercase', marginBottom: 4 },
+  priceRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  priceInput: {
+    flex: 1,
+    minWidth: 0,
+    borderWidth: 1,
+    borderColor: '#D4A017',
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    backgroundColor: '#fff',
+    color: '#3E2723',
+  },
+  customPriceButton: { backgroundColor: '#C82333', borderRadius: 6, paddingVertical: 10, paddingHorizontal: 12, flexShrink: 0 },
+  customHint: { fontSize: 11, color: '#7A5A00', marginTop: 6 },
 });

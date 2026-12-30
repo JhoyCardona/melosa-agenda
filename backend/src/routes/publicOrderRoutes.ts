@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { createPublicOrder, uploadPublicImage } from '../controllers/publicOrderController';
+import { createCustomOrder, uploadCustomReferenceImage } from '../controllers/customOrderController';
 import {
   openManagedOrder,
   previewOrderChange,
@@ -36,6 +37,9 @@ const uploadLimiter = rateLimit({
 });
 
 router.post('/', createOrderLimiter, createPublicOrder);
+// "Pedido personalizado" page (link Melosa sends by WhatsApp). Same limits as
+// a catalog booking: shares createOrderLimiter's 5 orders / 15 min budget.
+router.post('/custom', createOrderLimiter, createCustomOrder);
 
 // "Modificar mi pedido" (private link + phone + ticket). Only failed lookups
 // count — 5 wrong phone/ticket guesses per 15 minutes — so a real client
@@ -77,6 +81,7 @@ router.get('/print-image-prices', (req, res) => {
   res.json(PRINT_IMAGE_PRICES);
 });
 router.post('/upload-image', uploadLimiter, upload.single('image'), uploadPublicImage);
+router.post('/custom/upload-image', uploadLimiter, upload.single('image'), uploadCustomReferenceImage);
 
 // Preview for the booking form: given the delivery date and how many minutes the
 // cart needs (sum of variant prepMinutes), returns the pickup time it would get

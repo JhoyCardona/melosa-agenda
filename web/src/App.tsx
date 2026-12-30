@@ -6,6 +6,7 @@ import CakeBookingPage from './pages/CakeBookingPage';
 import CartPage from './pages/CartPage';
 import AlfajorRedirect from './pages/AlfajorRedirect';
 import ManageOrderPage from './pages/ManageOrderPage';
+import CustomOrderPage from './pages/CustomOrderPage';
 import AdminLoginPage from './pages/AdminLoginPage';
 import CatalogAdminPage from './pages/CatalogAdminPage';
 import NewOrderPage from './pages/NewOrderPage';
@@ -43,6 +44,9 @@ export default function App() {
         <Route path="/alfajor" element={<AlfajorRedirect />} />
         {/* Private link from the client's WhatsApp message. */}
         <Route path="/mi-pedido/:token" element={<ManageOrderPage />} />
+        {/* Not in the menu: Melosa sends this link by WhatsApp once she agrees
+            to make the client's idea. */}
+        <Route path="/pedido-personalizado" element={<CustomOrderPage />} />
         <Route path="/admin" element={<AdminLoginPage />} />
         <Route path="/admin/catalogo" element={<CatalogAdminPage />} />
         <Route path="/admin/pedidos/nuevo" element={<NewOrderPage />} />

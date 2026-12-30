@@ -14,6 +14,7 @@ import {
   deleteOrder,
   applyClientCredit,
 } from '../controllers/orderController';
+import { setCustomOrderPrice } from '../controllers/customOrderController';
 import { authMiddleware } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -29,6 +30,7 @@ router.get('/ticket/:ticketNumber', authMiddleware, getOrderByTicket);
 router.get('/:orderId', authMiddleware, getOrderById);
 router.get('/', authMiddleware, listOrders);
 router.patch('/:orderId', authMiddleware, updateOrder);
+router.patch('/:orderId/custom-price', authMiddleware, setCustomOrderPrice);
 router.patch('/items/:itemId', authMiddleware, updateOrderItem);
 router.delete('/:orderId', authMiddleware, deleteOrder);
 

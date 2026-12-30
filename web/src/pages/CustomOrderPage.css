@@ -1,0 +1,60 @@
+/* Pedido personalizado — reuses BookingPage.css; only what that page lacks. */
+
+.custom-order-page .booking-block input[type='number'],
+.custom-order-page .booking-block select {
+  width: 100%;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  font-size: var(--text-base);
+  font-family: inherit;
+  color: var(--color-text);
+  background: #fff;
+}
+
+.custom-order-page .booking-block select + input[type='text'] {
+  margin-top: var(--space-2);
+}
+
+.custom-photo-drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 180px;
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border: 2px dashed var(--color-primary, #c82333);
+  border-radius: var(--radius-sm);
+  background: #f4dcd6;
+  color: var(--color-text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.custom-photo-drop.has-photo {
+  padding: 0;
+  border-style: solid;
+  background: #fff;
+  overflow: hidden;
+}
+
+.custom-photo-drop img {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+}
+
+.custom-photo-ok {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm, 0.9rem);
+  color: #2e7d32;
+  font-weight: 700;
+}
+
+.custom-submit .btn {
+  width: 100%;
+  margin-top: var(--space-3);
+}

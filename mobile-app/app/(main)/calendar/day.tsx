@@ -171,6 +171,12 @@ export default function DayDetailScreen() {
     setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, notes: notes || null } : o)));
   }
 
+  // Price of a pedido personalizado; errors propagate so OrderCard alerts.
+  async function handleSetCustomPrice(orderId: string, price: number) {
+    await api.patch(`/orders/${orderId}/custom-price`, { price });
+    await loadData('refresh');
+  }
+
   // Pays this order with the client's saldo a favor (as much as it covers).
   async function handleApplyCredit(orderId: string) {
     try {
@@ -293,6 +299,7 @@ export default function DayDetailScreen() {
                   onPaymentUpdate={(status, depositAmount) => handlePaymentUpdate(order.id, status, depositAmount)}
                   onApplyCredit={() => handleApplyCredit(order.id)}
                   onSaveNotes={(notes) => handleSaveNotes(order.id, notes)}
+                  onSetCustomPrice={(price) => handleSetCustomPrice(order.id, price)}
                   actions={[
                     { label: 'Completar', onPress: () => handleMarkCompleted(order.id) },
                     {

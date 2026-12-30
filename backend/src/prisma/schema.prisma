@@ -32,6 +32,10 @@ model Order {
   requiredPaymentPercent Int         @default(100)
   paymentDueDate         DateTime?
   notes                  String?
+  // What the client wrote in "Notas" on the pedido personalizado page (the
+  // fine details of their idea). Separate from `notes`, which are Melosa's
+  // internal notes and never shown to or written by the client.
+  clientNotes            String?
   status                 OrderStatus @default(AWAITING_PAYMENT)
   source                 OrderSource @default(MANUAL)
   notifiedAt             DateTime?
@@ -453,6 +457,10 @@ enum OrderStatus {
 enum OrderSource {
   WEB_PUBLIC
   MANUAL
+  // Booked from the "pedido personalizado" page (/pedido-personalizado), whose
+  // link Melosa sends by WhatsApp once she agrees to make the client's idea.
+  // Born with totalPrice 0: Melosa sets the price from the agenda.
+  WEB_CUSTOM
 }
 
 enum Flavor {

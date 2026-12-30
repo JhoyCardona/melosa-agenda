@@ -61,6 +61,13 @@ export default function SearchByTicketScreen() {
     setOrder((prev: any) => (prev && prev.id === order.id ? { ...prev, notes: notes || null } : prev));
   }
 
+  // Price of a pedido personalizado; errors propagate so OrderCard alerts.
+  async function handleSetCustomPrice(price: number) {
+    if (!order) return;
+    await api.patch(`/orders/${order.id}/custom-price`, { price });
+    await handleSearch();
+  }
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Buscar pedido por ticket</Text>
@@ -104,6 +111,7 @@ export default function SearchByTicketScreen() {
           onPaymentUpdate={handlePaymentUpdate}
           onApplyCredit={handleApplyCredit}
           onSaveNotes={handleSaveNotes}
+          onSetCustomPrice={handleSetCustomPrice}
         />
       )}
     </ScrollView>
